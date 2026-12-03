@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPayClient, PAY_API_ERROR_CODES, PAY_API_ERROR_CODES_BY_STATUS, fulfilmentDecision, KIORLY_PAY_API_BASE_PATH, nextPollDelayMs, onReturnFromProvider, PayApiError, planUiStep, type ControlPlaneSigner } from '../src/client';
+import { PAY_API_ID_PATTERN, SUBJECT_TYPE_PATTERN, createPayClient, PAY_API_ERROR_CODES, PAY_API_ERROR_CODES_BY_STATUS, fulfilmentDecision, KIORLY_PAY_API_BASE_PATH, nextPollDelayMs, onReturnFromProvider, PayApiError, planUiStep, type ControlPlaneSigner } from '../src/client';
 
 const signerCalls: Parameters<ControlPlaneSigner>[0][] = [];
 const signer: ControlPlaneSigner = (i) => { signerCalls.push(i); return { headers: { 'X-Kiorex-Product-Key': i.productKey, 'X-Kiorly-Timestamp': '1', 'X-Kiorly-Nonce': 'n', 'X-Kiorly-Signature': `sig:${i.method}:${i.path}:${i.body ?? ''}` } }; };
@@ -44,5 +44,12 @@ describe('product client SDK', () => {
   });
   it('error codes mirror the served API', () => {
     expect(PAY_API_ERROR_CODES_BY_STATUS[422]).toContain('NO_ELIGIBLE_PROVIDER'); expect(PAY_API_ERROR_CODES).toContain('REFUND_EXCEEDS_CAPTURE'); expect(PAY_API_ERROR_CODES).toContain('FEATURE_DISABLED');
+  });
+  it('create body as confirmed by WS2: product and returnUrl optional, country and channel accepted, server id patterns exported', async () => {
+    let body = '';
+    const c = createPayClient({ baseUrl: 'https://api.kiorex.test', productKey: 'k', productSecret: 's', signer, fetch: async (_u, init) => { body = init.body ?? ''; return { status: 200, text: async () => '{}' }; } });
+    await c.createIntent({ merchantRef: { orgId: 'org_1' }, subject: { type: 'Appointment', id: 'apt_1' }, amount: { amountMinor: 1000, currency: 'EGP' }, country: 'EG', channel: 'ios', method: { family: 'card' } }, { idempotencyKey: 'create-apt_1' });
+    expect(JSON.parse(body)).toEqual({ merchantRef: { orgId: 'org_1' }, subject: { type: 'Appointment', id: 'apt_1' }, amount: { amountMinor: 1000, currency: 'EGP' }, country: 'EG', channel: 'ios', method: 'card' });
+    expect(SUBJECT_TYPE_PATTERN.test('appt-1')).toBe(false); expect(PAY_API_ID_PATTERN.test('apt_01:x.y-z')).toBe(true); expect(PAY_API_ID_PATTERN.test('a b')).toBe(false);
   });
 });

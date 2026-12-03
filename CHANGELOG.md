@@ -3,6 +3,15 @@
 Semver. Breaking = major (removed or renamed export, changed meaning of a field, narrower accepted input). Additive = minor. Fix = patch.
 `npm run api:check` enforces it against `api/surface.json`. Release recipe: `docs/VERSIONING.md`.
 
+## 1.2.0 (3 Dec 2026, Kiorly Pay WS1)
+
+`./client` create body as confirmed by WS2 (matches @kiorex/contracts 1.48.0). Nothing outside `./client` changed.
+
+### Changed (`./client`)
+- `CreatePaymentIntentRequest`: `merchantRef.product` and `returnUrl` optional; `country` and `channel` added; `context`, `customerRef` and `expiresAt` documented as planned (the server strips them today).
+- `Channel` is `web | ios | android | pos` (`front_desk` was never served; front-desk payments use `pos` or `web`).
+- New `PAY_API_ID_PATTERN` (`^[A-Za-z0-9_.:-]{1,120}$`) and `SUBJECT_TYPE_PATTERN` (`^[A-Za-z_]{2,40}$`), the server's validation.
+
 ## 1.1.0 (3 Dec 2026, Kiorly Pay WS1)
 
 `./client` aligned with the product API kiorex-platform (WS2) actually serves, and with @kiorex/contracts 1.47.0 (`openapi/kiorly-pay.v1.openapi.json`). The 1.0.0 client shipped hours earlier, before the server existed; no caller could have worked against the served API with it, so these corrections ship as a minor. Nothing outside `./client` changed (ports, manifest, money, psp-vendors, testkit, reference are identical).

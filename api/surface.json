@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
   "entries": {
     "index": [
       "AcceptancePort",
@@ -373,11 +373,13 @@
       "PAYMENT_INTENT_STATES",
       "PAY_API_ERROR_CODES",
       "PAY_API_ERROR_CODES_BY_STATUS",
+      "PAY_API_ID_PATTERN",
       "PayApiError",
       "PaymentIntentStatus",
       "REFUND_STATES",
       "RefundStatus",
       "SERVED_METHOD_FAMILIES",
+      "SUBJECT_TYPE_PATTERN",
       "createPayClient",
       "currencyExponent",
       "familyOf",

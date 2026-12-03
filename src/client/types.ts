@@ -11,8 +11,13 @@ import type { PaymentIntentStatus, RefundStatus } from '../domain';
 export const KIORLY_PAY_API_BASE_PATH = '/api/v1/kiorly-pay/v1';
 export const KIORLY_PAY_API_VERSION = 'v1';
 
-export interface MerchantRefInput { product: string; orgId: string; merchantId?: string; branchId?: string }
-export type Channel = 'web' | 'ios' | 'android' | 'pos' | 'front_desk';
+/** `product` is optional: the product-key signature identifies the product (a different value is refused 403 MERCHANT_SCOPE). */
+export interface MerchantRefInput { product?: string; orgId: string; merchantId?: string; branchId?: string }
+/** Channels the API accepts (1.2.0: `front_desk` was never served; front-desk payments use `pos` or `web`). */
+export type Channel = 'web' | 'ios' | 'android' | 'pos';
+/** Ids accepted by the API (subject ids, customer refs, intent ids). */
+export const PAY_API_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,120}$/;
+export const SUBJECT_TYPE_PATTERN = /^[A-Za-z_]{2,40}$/;
 
 /** Method families the API accepts today (1.1.0, aligned with kiorex-platform). */
 export const SERVED_METHOD_FAMILIES = ['card', 'wallet', 'cash_reference', 'bank_transfer', 'qr', 'bnpl', 'pos'] as const satisfies readonly MethodFamily[];
@@ -33,12 +38,18 @@ export interface CreatePaymentIntentRequest {
   subject: { type: string; id: string };
   amount: Money;
   captureMode?: 'AUTO' | 'MANUAL';
-  context?: 'DEPOSIT' | 'CLINIC_INVOICE' | 'HOME_VISIT' | 'FRONT_DESK' | 'SAAS_INVOICE' | 'ORDER' | 'OTHER';
   method?: MethodInput;
-  customerRef?: string;
-  returnUrl: string;
+  /** ISO 3166-1 alpha-2. */
+  country?: string;
+  channel?: Channel;
+  returnUrl?: string;
   /** Non-medical labels only (never diagnoses, prescriptions or test names). */
   metadata?: Record<string, string>;
+  /** Planned: not served yet (the server strips it today). */
+  context?: 'DEPOSIT' | 'CLINIC_INVOICE' | 'HOME_VISIT' | 'FRONT_DESK' | 'SAAS_INVOICE' | 'ORDER' | 'OTHER';
+  /** Planned: not served yet (the server strips it today). */
+  customerRef?: string;
+  /** Planned: not served yet (the server strips it today). */
   expiresAt?: string;
 }
 export interface PaymentIntentView {
