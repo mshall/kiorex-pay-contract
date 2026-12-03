@@ -20,7 +20,7 @@ async function current() {
   for (const e of entries) {
     const dts = readFileSync(join(root, 'dist', `${e}.d.ts`), 'utf8');
     const names = new Set();
-    for (const m of dts.matchAll(/export\s*\{([^}]*)\}\s*;?/g)) for (const part of m[1].split(',')) { const n = part.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()?.trim(); if (n) names.add(n); }
+    for (const m of dts.matchAll(/export\s+(?:type\s+)?\{([^}]*)\}\s*;?/g)) for (const part of m[1].split(',')) { const n = part.trim().replace(/^type\s+/, '').split(/\s+as\s+/).pop()?.trim(); if (n) names.add(n); }
     for (const m of dts.matchAll(/^export\s+(?:declare\s+)?(?:const|function|class|interface|type|enum)\s+([A-Za-z0-9_$]+)/gm)) names.add(m[1]);
     const mod = await import(pathToFileURL(join(root, 'dist', `${e}.js`)).href);
     for (const k of Object.keys(mod)) names.add(k);

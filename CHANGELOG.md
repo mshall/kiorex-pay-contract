@@ -3,6 +3,22 @@
 Semver. Breaking = major (removed or renamed export, changed meaning of a field, narrower accepted input). Additive = minor. Fix = patch.
 `npm run api:check` enforces it against `api/surface.json`. Release recipe: `docs/VERSIONING.md`.
 
+## 1.3.0 (4 Dec 2026, Kiorly Pay WS1)
+
+`./client` follows the API kiorex-platform serves at 518c0ed3 (matches @kiorex/contracts 1.52.0). Nothing outside `./client` changed.
+
+### Added (`./client`)
+- Payment links: `createPaymentLink({merchantRef, subject, amount, method?, expiresInSec?})`, `getPaymentLink(id, orgId)`, `cancelPaymentLink(id, {orgId})`. `PaymentLinkView` = `{id, url, qr, expiresAt, status (ACTIVE, USED, EXPIRED, CANCELLED), amount, subject, paymentId}`.
+- Saved methods: `listSavedMethods(orgId, {kiorexPatientRef} | {payerOrgRef})` returns `{savedMethods}`; `chargeSavedMethod(id, {orgId, customer?, amount, initiator, subject})` returns the intent; `revokeSavedMethod(id, {orgId, customer?})`. `CustomerRef` is `{kiorexPatientRef}` or `{orgRef}`.
+- Error codes: SAVED_METHOD_NOT_FOUND, LINK_NOT_FOUND, SAVED_METHOD_NOT_ACTIVE, MIT_CONSENT_MISSING, CAPABILITY_NOT_AVAILABLE, LINK_NOT_CANCELLABLE, LINK_USED, MERCHANT_AMBIGUOUS, 503 PAY_ENVIRONMENT_REFUSED.
+
+### Changed (these were marked planned and never served)
+- `CreatePaymentLinkRequest`, `PaymentLinkView` and `SavedMethodView` take the served shapes; `listSavedMethods` takes an owner object instead of a `customerRef` string.
+- `deleteSavedMethod` is deprecated and now calls the served revoke route.
+
+### Fixed (tooling)
+- `npm run api:check` now also tracks type-only exports (`export type { ... }`); before 1.3.0 only values and `export { ... }` names were tracked. The baseline `api/surface.json` is regenerated with 481 exports.
+
 ## 1.2.0 (3 Dec 2026, Kiorly Pay WS1)
 
 `./client` create body as confirmed by WS2 (matches @kiorex/contracts 1.48.0). Nothing outside `./client` changed.

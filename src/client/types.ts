@@ -60,7 +60,7 @@ export interface PaymentIntentView {
   captureMode: 'AUTO' | 'MANUAL';
   subject: { type: string; id: string };
   method?: ServedMethodFamily | null;
-  /** Served today: redirect, pending, none. */
+  /** Any standard checkout action (the server validates it with validateCheckoutAction before storing it). */
   nextAction?: CheckoutAction | null;
   /** Attempt summary: no provider or account names. */
   attempts?: { seq: number; operation: string; state: string; failureClass?: FailureClass | null }[];
@@ -75,20 +75,29 @@ export interface CaptureRequest { orgId: string; amountMinor?: number }
 export interface CancelRequest { orgId: string }
 export interface CreateRefundRequest { orgId: string; /** Absent = the full refundable amount. */ amountMinor?: number; reason: string }
 export interface RefundView { id: string; paymentId: string; amountMinor: number; status: RefundStatus; currency?: string; reason?: string; createdAt?: string }
-export interface SavedMethodView { id: string; family: MethodFamily; brand?: string; last4?: string; expiryMonth?: number; expiryYear?: number; status: 'ACTIVE' | 'REQUIRES_REAUTH' | 'EXPIRED' | 'REVOKED'; mitConsent: boolean }
-export interface CreatePaymentLinkRequest extends Omit<CreatePaymentIntentRequest, 'returnUrl'> { singleUse?: boolean; ttlSeconds?: number; returnUrl?: string }
-export interface PaymentLinkView { id: string; intentId: string; url: string; qr: { kind: 'PROVIDER' | 'LINK'; content: string }; expiresAt: string; status: 'ACTIVE' | 'USED' | 'EXPIRED' | 'CANCELED' }
+/** Who a saved method belongs to: a patient (Passport subject; active grant required) or the organisation billed (SaaS model C). Exactly one. */
+export type CustomerRef = { kiorexPatientRef: string; orgRef?: never } | { orgRef: string; kiorexPatientRef?: never };
+export interface SavedMethodView { id: string; methodFamily: ServedMethodFamily; brand?: string | null; last4?: string | null; expMonth?: number | null; expYear?: number | null; mitAllowed: boolean; status: 'ACTIVE' | 'REQUIRES_REAUTH' | 'EXPIRED' | 'REVOKED'; createdAt: string }
+export interface SavedMethodList { savedMethods: SavedMethodView[] }
+/** Owner filter for listSavedMethods: the patient or the billed organisation. */
+export type SavedMethodOwnerQuery = { kiorexPatientRef: string } | { payerOrgRef: string };
+export interface ChargeSavedMethodRequest { orgId: string; customer?: CustomerRef; amount: Money; /** MIT needs recorded MIT consent (409 MIT_CONSENT_MISSING). */ initiator: 'CIT' | 'MIT'; subject: { type: string; id: string } }
+export interface RevokeSavedMethodRequest { orgId: string; customer?: CustomerRef }
+export interface CreatePaymentLinkRequest { merchantRef: MerchantRefInput; subject: { type: string; id: string }; amount: Money; method?: MethodInput; /** 300 to 2592000 seconds. */ expiresInSec?: number }
+export interface CancelPaymentLinkRequest { orgId: string }
+export interface PaymentLinkView { id: string; url: string; qr: { kind: 'PROVIDER' | 'LINK'; content: string }; expiresAt: string; status: 'ACTIVE' | 'USED' | 'EXPIRED' | 'CANCELLED'; amount: Money; subject: { type: string; id: string }; paymentId: string }
 
 /** Error envelope of the product API. NO_ELIGIBLE_PROVIDER carries decisionId and per-candidate reasons (never account names). */
 export interface PayApiErrorBody { code: string; message?: string; failureClass?: FailureClass; decisionId?: string; candidates?: { reasons: string[] }[]; details?: Record<string, unknown>; correlationId?: string }
-/** The codes the served API returns, by HTTP status (401 also carries HMAC_* guard codes). Mirrors @kiorex/contracts 1.47.0. */
+/** The codes the served API returns, by HTTP status (401 also carries HMAC_* guard codes). Mirrors @kiorex/contracts 1.52.0. */
 export const PAY_API_ERROR_CODES_BY_STATUS = {
   400: ['IDEMPOTENCY_KEY_REQUIRED', 'INVALID_AMOUNT', 'UNSUPPORTED_CURRENCY', 'INVALID_QUERY', 'REFUND_EXCEEDS_CAPTURE', 'PARTIAL_REFUND_NOT_SUPPORTED'],
   401: ['PRODUCT_KEY_REQUIRED', 'UNKNOWN_PRODUCT_KEY', 'NONCE_REUSED'],
   403: ['MERCHANT_SCOPE'],
-  404: ['FEATURE_DISABLED', 'PAYMENT_NOT_FOUND', 'REFUND_NOT_FOUND'],
-  409: ['IDEMPOTENCY_KEY_REUSED', 'NOT_AUTHORIZED', 'NOT_CANCELABLE', 'NOT_REFUNDABLE', 'DISPUTE_OPEN', 'PROVIDER_LIFECYCLE', 'ADAPTER_UNAVAILABLE', 'PROVIDER_ACCOUNT_UNKNOWN'],
-  422: ['MERCHANT_NOT_CONFIGURED', 'MERCHANT_NOT_ACTIVE', 'NO_ELIGIBLE_PROVIDER'],
+  404: ['FEATURE_DISABLED', 'PAYMENT_NOT_FOUND', 'REFUND_NOT_FOUND', 'SAVED_METHOD_NOT_FOUND', 'LINK_NOT_FOUND'],
+  409: ['IDEMPOTENCY_KEY_REUSED', 'NOT_AUTHORIZED', 'NOT_CANCELABLE', 'NOT_REFUNDABLE', 'DISPUTE_OPEN', 'PROVIDER_LIFECYCLE', 'ADAPTER_UNAVAILABLE', 'PROVIDER_ACCOUNT_UNKNOWN', 'SAVED_METHOD_NOT_ACTIVE', 'MIT_CONSENT_MISSING', 'CAPABILITY_NOT_AVAILABLE', 'LINK_NOT_CANCELLABLE', 'LINK_USED'],
+  422: ['MERCHANT_NOT_CONFIGURED', 'MERCHANT_NOT_ACTIVE', 'MERCHANT_AMBIGUOUS', 'NO_ELIGIBLE_PROVIDER'],
+  503: ['PAY_ENVIRONMENT_REFUSED'],
 } as const;
 export const PAY_API_ERROR_CODES = Object.values(PAY_API_ERROR_CODES_BY_STATUS).flat();
 export type PayApiErrorCode = (typeof PAY_API_ERROR_CODES_BY_STATUS)[keyof typeof PAY_API_ERROR_CODES_BY_STATUS][number];

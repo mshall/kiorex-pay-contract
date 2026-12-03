@@ -4,7 +4,7 @@
  * headers (X-Kiorex-Product-Key, X-Kiorly-Timestamp, X-Kiorly-Nonce, X-Kiorly-Signature) and nonce rules stay defined in exactly one place.
  * Every POST carries an Idempotency-Key (required by the API; the same key with a different body is refused 409 IDEMPOTENCY_KEY_REUSED).
  */
-import { IDEMPOTENCY_KEY_PATTERN, KIORLY_PAY_API_BASE_PATH, type AvailableMethodsQuery, type AvailableMethodsResponse, type CancelRequest, type CaptureRequest, type ConfirmPaymentIntentRequest, type CreatePaymentIntentRequest, type CreatePaymentLinkRequest, type CreateRefundRequest, type MethodInput, type PayApiErrorBody, type PaymentIntentView, type PaymentLinkView, type RefundView, type SavedMethodView } from './types';
+import { IDEMPOTENCY_KEY_PATTERN, KIORLY_PAY_API_BASE_PATH, type AvailableMethodsQuery, type AvailableMethodsResponse, type CancelPaymentLinkRequest, type CancelRequest, type ChargeSavedMethodRequest, type RevokeSavedMethodRequest, type SavedMethodList, type SavedMethodOwnerQuery, type CaptureRequest, type ConfirmPaymentIntentRequest, type CreatePaymentIntentRequest, type CreatePaymentLinkRequest, type CreateRefundRequest, type MethodInput, type PayApiErrorBody, type PaymentIntentView, type PaymentLinkView, type RefundView, type SavedMethodView } from './types';
 
 /** Shape of `signControlPlaneRequest` from @kiorex/contracts (only what the client needs). */
 export type ControlPlaneSigner = (input: { productKey: string; productSecret: string; method: string; path: string; body?: string; timestamp?: string | number; nonce?: string }) => { headers: Record<string, string> };
@@ -59,12 +59,14 @@ export function createPayClient(o: PayClientOptions) {
     cancelIntent: (id: string, x: CancelRequest, c?: CallOptions) => call<PaymentIntentView>('POST', `/payment-intents/${enc(id)}/cancel`, x, c),
     createRefund: (intentId: string, x: CreateRefundRequest, c?: CallOptions) => call<RefundView>('POST', `/payment-intents/${enc(intentId)}/refunds`, x, c),
     getRefund: (id: string, orgId: string) => call<RefundView>('GET', `/refunds/${enc(id)}?${q({ orgId })}`),
-    /** Planned: not served yet (404). */
-    listSavedMethods: (orgId: string, customerRef: string) => call<{ items: SavedMethodView[] }>('GET', `/saved-methods?${q({ orgId, customerRef })}`),
-    /** Planned: not served yet (404). */
-    deleteSavedMethod: (id: string, orgId: string, c?: CallOptions) => call<SavedMethodView>('DELETE', `/saved-methods/${enc(id)}?${q({ orgId })}`, undefined, c),
-    /** Planned: not served yet (404). */
+    listSavedMethods: (orgId: string, owner: SavedMethodOwnerQuery) => call<SavedMethodList>('GET', `/saved-methods?${q({ orgId, ...owner })}`),
+    chargeSavedMethod: (id: string, x: ChargeSavedMethodRequest, c?: CallOptions) => call<PaymentIntentView>('POST', `/saved-methods/${enc(id)}/charges`, x, c),
+    revokeSavedMethod: (id: string, x: RevokeSavedMethodRequest, c?: CallOptions) => call<SavedMethodView>('POST', `/saved-methods/${enc(id)}/revoke`, x, c),
+    /** @deprecated 1.3.0: the server revokes with POST /saved-methods/{id}/revoke; this calls revokeSavedMethod. */
+    deleteSavedMethod: (id: string, orgId: string, c?: CallOptions) => call<SavedMethodView>('POST', `/saved-methods/${enc(id)}/revoke`, { orgId }, c),
     createPaymentLink: (x: CreatePaymentLinkRequest, c?: CallOptions) => call<PaymentLinkView>('POST', '/payment-links', withMethod(x), c),
+    getPaymentLink: (id: string, orgId: string) => call<PaymentLinkView>('GET', `/payment-links/${enc(id)}?${q({ orgId })}`),
+    cancelPaymentLink: (id: string, x: CancelPaymentLinkRequest, c?: CallOptions) => call<PaymentLinkView>('POST', `/payment-links/${enc(id)}/cancel`, x, c),
   };
 }
 export type PayClient = ReturnType<typeof createPayClient>;

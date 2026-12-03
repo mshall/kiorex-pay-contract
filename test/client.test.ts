@@ -52,4 +52,23 @@ describe('product client SDK', () => {
     expect(JSON.parse(body)).toEqual({ merchantRef: { orgId: 'org_1' }, subject: { type: 'Appointment', id: 'apt_1' }, amount: { amountMinor: 1000, currency: 'EGP' }, country: 'EG', channel: 'ios', method: 'card' });
     expect(SUBJECT_TYPE_PATTERN.test('appt-1')).toBe(false); expect(PAY_API_ID_PATTERN.test('apt_01:x.y-z')).toBe(true); expect(PAY_API_ID_PATTERN.test('a b')).toBe(false);
   });
+  it('1.3.0: payment links and saved methods follow the served routes', async () => {
+    const seen: { url: string; method: string; body?: string }[] = [];
+    const c = createPayClient({ baseUrl: 'https://api.kiorex.test', productKey: 'k', productSecret: 's', signer, fetch: async (url, init) => { seen.push({ url, method: init.method, body: init.body }); return { status: 200, text: async () => '{}' }; } });
+    const base = `https://api.kiorex.test${KIORLY_PAY_API_BASE_PATH}`;
+    await c.createPaymentLink({ merchantRef: { orgId: 'o' }, subject: { type: 'invoice', id: 'i1' }, amount: { amountMinor: 500, currency: 'EGP' }, method: { family: 'card' }, expiresInSec: 3600 }, { idempotencyKey: 'link-i1-0001' });
+    await c.getPaymentLink('pl_1', 'o');
+    await c.cancelPaymentLink('pl_1', { orgId: 'o' }, { idempotencyKey: 'link-pl_1-cancel' });
+    await c.listSavedMethods('o', { kiorexPatientRef: 'kxpr_01' });
+    await c.chargeSavedMethod('sm_1', { orgId: 'o', customer: { orgRef: 'org_payer' }, amount: { amountMinor: 900, currency: 'EGP' }, initiator: 'MIT', subject: { type: 'renewal', id: 'r1' } }, { idempotencyKey: 'renewal-r1-charge' });
+    await c.revokeSavedMethod('sm_1', { orgId: 'o' }, { idempotencyKey: 'revoke-sm_1-0001' });
+    await c.deleteSavedMethod('sm_1', 'o', { idempotencyKey: 'revoke-sm_1-0002' });
+    expect(seen.map((x) => `${x.method} ${x.url.replace(base, '')}`)).toEqual([
+      'POST /payment-links', 'GET /payment-links/pl_1?orgId=o', 'POST /payment-links/pl_1/cancel', 'GET /saved-methods?orgId=o&kiorexPatientRef=kxpr_01',
+      'POST /saved-methods/sm_1/charges', 'POST /saved-methods/sm_1/revoke', 'POST /saved-methods/sm_1/revoke',
+    ]);
+    expect(JSON.parse(seen[0]!.body!).method).toBe('card');
+    expect(JSON.parse(seen[4]!.body!)).toMatchObject({ initiator: 'MIT', customer: { orgRef: 'org_payer' } });
+    expect(PAY_API_ERROR_CODES_BY_STATUS[503]).toEqual(['PAY_ENVIRONMENT_REFUSED']); expect(PAY_API_ERROR_CODES).toContain('MIT_CONSENT_MISSING');
+  });
 });
