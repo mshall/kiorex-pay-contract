@@ -5,6 +5,8 @@ import { afterAll, describe, expect, it } from 'vitest';
 // @ts-expect-error plain ESM script without types
 import { parseSemver, pinnedVersion, satisfiesCaret } from '../scripts/compat-check.mjs';
 
+import { readFileSync } from 'node:fs';
+const CUR: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const ws = mkdtempSync(join(process.cwd(), 'test', '.compat-'));
 afterAll(() => rmSync(ws, { recursive: true, force: true }));
 const pkgAt = (rel: string, spec?: string) => { mkdirSync(join(ws, rel), { recursive: true }); writeFileSync(join(ws, rel, 'package.json'), JSON.stringify({ name: rel, dependencies: spec ? { '@kiorex/pay-contract': spec } : {} })); };
@@ -19,10 +21,10 @@ describe('version policy and drift check', () => {
     expect(parseSemver('1.0.0-rc.1')).toEqual([1, 0, 0]);
   });
   it('workspace mode fails on an incompatible pin and a range, warns on BEHIND and MISSING-but-optional, passes otherwise', () => {
-    pkgAt('a', 'file:../vendor/kiorex-pay-contract-1.0.0.tgz'); pkgAt('b', 'file:../vendor/kiorex-pay-contract-0.2.0.tgz'); pkgAt('c', '^1.0.0'); pkgAt('d');
+    pkgAt('a', `file:../vendor/kiorex-pay-contract-${CUR}.tgz`); pkgAt('b', 'file:../vendor/kiorex-pay-contract-0.2.0.tgz'); pkgAt('f', 'file:../vendor/kiorex-pay-contract-1.0.0.tgz'); pkgAt('c', '^1.0.0'); pkgAt('d');
     const cfg = (cs: object[]) => { const p = join(ws, `consumers-${Math.random()}.json`); writeFileSync(p, JSON.stringify({ consumers: cs })); return p; };
-    const bad = run(['--workspace', ws, '--consumers', cfg([{ name: 'a', packageJson: 'a/package.json', required: true }, { name: 'b', packageJson: 'b/package.json', required: true }, { name: 'c', packageJson: 'c/package.json', required: true }, { name: 'd', packageJson: 'd/package.json', required: false }])]);
-    expect(bad.code).toBe(1); expect(bad.out).toMatch(/OK +a/); expect(bad.out).toMatch(/INCOMPATIBLE +b .*major 0/); expect(bad.out).toMatch(/INCOMPATIBLE +c .*NOT_PINNED/); expect(bad.out).toMatch(/MISSING +d/);
+    const bad = run(['--workspace', ws, '--consumers', cfg([{ name: 'a', packageJson: 'a/package.json', required: true }, { name: 'b', packageJson: 'b/package.json', required: true }, { name: 'c', packageJson: 'c/package.json', required: true }, { name: 'd', packageJson: 'd/package.json', required: false }, { name: 'f', packageJson: 'f/package.json', required: true }])]);
+    expect(bad.code).toBe(1); expect(bad.out).toMatch(/OK +a/); expect(bad.out).toMatch(/INCOMPATIBLE +b .*major 0/); expect(bad.out).toMatch(/INCOMPATIBLE +c .*NOT_PINNED/); expect(bad.out).toMatch(/MISSING +d/); if (CUR !== '1.0.0') expect(bad.out).toMatch(/BEHIND +f/);
     const good = run(['--workspace', ws, '--consumers', cfg([{ name: 'a', packageJson: 'a/package.json', required: true }, { name: 'd', packageJson: 'd/package.json', required: false }])]);
     expect(good.code).toBe(0);
   });

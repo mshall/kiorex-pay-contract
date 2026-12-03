@@ -14,18 +14,19 @@ export const KIORLY_PAY_API_VERSION = 'v1';
 export interface MerchantRefInput { product: string; orgId: string; merchantId?: string; branchId?: string }
 export type Channel = 'web' | 'ios' | 'android' | 'pos' | 'front_desk';
 
-export interface AvailableMethodsQuery { country: string; currency: string; amountMinor: number; product: string; orgId: string; merchantId?: string; channel: Channel; purpose?: string }
+/** Method families the API accepts today (1.1.0, aligned with kiorex-platform). */
+export const SERVED_METHOD_FAMILIES = ['card', 'wallet', 'cash_reference', 'bank_transfer', 'qr', 'bnpl', 'pos'] as const satisfies readonly MethodFamily[];
+export type ServedMethodFamily = (typeof SERVED_METHOD_FAMILIES)[number];
+/** 1.0.0 callers may still pass `{ family }`; the client sends the plain family string. */
+export type MethodInput = ServedMethodFamily | { family: ServedMethodFamily; brandHint?: string };
+
+export interface AvailableMethodsQuery { orgId: string; country: string; currency: string; amountMinor: number; merchantId?: string }
 export interface AvailableMethod {
-  family: MethodFamily;
-  /** Catalogue ids offered inside the family (card.visa, wallet.vodafone_cash...). */
-  methodIds: string[];
-  label: Instructions;
-  /** Present only when the scheme requires branding (Apple Pay, mada...). */
-  brandingRequired: boolean;
-  supportsSaving: boolean;
-  supportsManualCapture: boolean;
+  method: ServedMethodFamily;
+  /** Catalogue ids whose scheme branding must be shown (Apple Pay, mada...); empty when none. */
+  brandingRequired: string[];
 }
-export interface AvailableMethodsResponse { methods: AvailableMethod[]; /** Families requested but unavailable, with the reason (fail clearly). */ unavailable: { family: MethodFamily; reason: string }[] }
+export interface AvailableMethodsResponse { methods: AvailableMethod[] }
 
 export interface CreatePaymentIntentRequest {
   merchantRef: MerchantRefInput;
@@ -33,7 +34,7 @@ export interface CreatePaymentIntentRequest {
   amount: Money;
   captureMode?: 'AUTO' | 'MANUAL';
   context?: 'DEPOSIT' | 'CLINIC_INVOICE' | 'HOME_VISIT' | 'FRONT_DESK' | 'SAAS_INVOICE' | 'ORDER' | 'OTHER';
-  method?: { family: MethodFamily; brandHint?: string };
+  method?: MethodInput;
   customerRef?: string;
   returnUrl: string;
   /** Non-medical labels only (never diagnoses, prescriptions or test names). */
@@ -44,26 +45,41 @@ export interface PaymentIntentView {
   id: string;
   status: PaymentIntentStatus;
   amount: Money;
-  capturedMinor: number;
   refundedMinor: number;
   captureMode: 'AUTO' | 'MANUAL';
-  merchantRef: MerchantRefInput;
   subject: { type: string; id: string };
-  method?: { family: MethodFamily; methodId?: string; brand?: string; last4?: string };
-  nextAction?: CheckoutAction;
-  lastFailure?: { failureClass: FailureClass; code?: string; message?: Instructions };
+  method?: ServedMethodFamily | null;
+  /** Served today: redirect, pending, none. */
+  nextAction?: CheckoutAction | null;
+  /** Attempt summary: no provider or account names. */
+  attempts?: { seq: number; operation: string; state: string; failureClass?: FailureClass | null }[];
   createdAt: string;
-  updatedAt: string;
+  capturedMinor?: number;
+  merchantRef?: MerchantRefInput;
+  updatedAt?: string;
+  lastFailure?: { failureClass: FailureClass; code?: string; message?: Instructions };
 }
-export interface ConfirmPaymentIntentRequest { method: { family: MethodFamily; brandHint?: string }; savedMethodId?: string; channel: Channel; saveMethod?: boolean }
-export interface CaptureRequest { amountMinor?: number }
-export interface CreateRefundRequest { amountMinor: number; reason: 'REQUESTED_BY_CUSTOMER' | 'DUPLICATE' | 'CANCELLED_SERVICE' | 'PARTIAL_SERVICE' | 'OTHER'; note?: string }
-export interface RefundView { id: string; intentId: string; status: RefundStatus; amount: Money; reason: string; createdAt: string; updatedAt: string }
+export interface ConfirmPaymentIntentRequest { orgId: string; method: MethodInput; channel?: Channel; country?: string }
+export interface CaptureRequest { orgId: string; amountMinor?: number }
+export interface CancelRequest { orgId: string }
+export interface CreateRefundRequest { orgId: string; /** Absent = the full refundable amount. */ amountMinor?: number; reason: string }
+export interface RefundView { id: string; paymentId: string; amountMinor: number; status: RefundStatus; currency?: string; reason?: string; createdAt?: string }
 export interface SavedMethodView { id: string; family: MethodFamily; brand?: string; last4?: string; expiryMonth?: number; expiryYear?: number; status: 'ACTIVE' | 'REQUIRES_REAUTH' | 'EXPIRED' | 'REVOKED'; mitConsent: boolean }
 export interface CreatePaymentLinkRequest extends Omit<CreatePaymentIntentRequest, 'returnUrl'> { singleUse?: boolean; ttlSeconds?: number; returnUrl?: string }
 export interface PaymentLinkView { id: string; intentId: string; url: string; qr: { kind: 'PROVIDER' | 'LINK'; content: string }; expiresAt: string; status: 'ACTIVE' | 'USED' | 'EXPIRED' | 'CANCELED' }
 
-/** Error envelope of the product API. */
-export interface PayApiErrorBody { code: string; message: string; failureClass?: FailureClass; details?: Record<string, unknown>; correlationId?: string }
-export const PAY_API_ERROR_CODES = ['VALIDATION_FAILED', 'UNAUTHENTICATED', 'FORBIDDEN', 'NOT_FOUND', 'IDEMPOTENCY_KEY_REUSED', 'INVALID_STATE', 'METHOD_UNAVAILABLE', 'AMOUNT_EXCEEDS_REFUNDABLE', 'CURRENCY_NOT_SUPPORTED', 'PROVIDER_UNAVAILABLE', 'RATE_LIMITED', 'INTERNAL'] as const;
-export type PayApiErrorCode = (typeof PAY_API_ERROR_CODES)[number];
+/** Error envelope of the product API. NO_ELIGIBLE_PROVIDER carries decisionId and per-candidate reasons (never account names). */
+export interface PayApiErrorBody { code: string; message?: string; failureClass?: FailureClass; decisionId?: string; candidates?: { reasons: string[] }[]; details?: Record<string, unknown>; correlationId?: string }
+/** The codes the served API returns, by HTTP status (401 also carries HMAC_* guard codes). Mirrors @kiorex/contracts 1.47.0. */
+export const PAY_API_ERROR_CODES_BY_STATUS = {
+  400: ['IDEMPOTENCY_KEY_REQUIRED', 'INVALID_AMOUNT', 'UNSUPPORTED_CURRENCY', 'INVALID_QUERY', 'REFUND_EXCEEDS_CAPTURE', 'PARTIAL_REFUND_NOT_SUPPORTED'],
+  401: ['PRODUCT_KEY_REQUIRED', 'UNKNOWN_PRODUCT_KEY', 'NONCE_REUSED'],
+  403: ['MERCHANT_SCOPE'],
+  404: ['FEATURE_DISABLED', 'PAYMENT_NOT_FOUND', 'REFUND_NOT_FOUND'],
+  409: ['IDEMPOTENCY_KEY_REUSED', 'NOT_AUTHORIZED', 'NOT_CANCELABLE', 'NOT_REFUNDABLE', 'DISPUTE_OPEN', 'PROVIDER_LIFECYCLE', 'ADAPTER_UNAVAILABLE', 'PROVIDER_ACCOUNT_UNKNOWN'],
+  422: ['MERCHANT_NOT_CONFIGURED', 'MERCHANT_NOT_ACTIVE', 'NO_ELIGIBLE_PROVIDER'],
+} as const;
+export const PAY_API_ERROR_CODES = Object.values(PAY_API_ERROR_CODES_BY_STATUS).flat();
+export type PayApiErrorCode = (typeof PAY_API_ERROR_CODES_BY_STATUS)[keyof typeof PAY_API_ERROR_CODES_BY_STATUS][number];
+/** Idempotency-Key accepted by the API. */
+export const IDEMPOTENCY_KEY_PATTERN = /^[A-Za-z0-9_.:-]{8,120}$/;

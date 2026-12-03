@@ -3,6 +3,18 @@
 Semver. Breaking = major (removed or renamed export, changed meaning of a field, narrower accepted input). Additive = minor. Fix = patch.
 `npm run api:check` enforces it against `api/surface.json`. Release recipe: `docs/VERSIONING.md`.
 
+## 1.1.0 (3 Dec 2026, Kiorly Pay WS1)
+
+`./client` aligned with the product API kiorex-platform (WS2) actually serves, and with @kiorex/contracts 1.47.0 (`openapi/kiorly-pay.v1.openapi.json`). The 1.0.0 client shipped hours earlier, before the server existed; no caller could have worked against the served API with it, so these corrections ship as a minor. Nothing outside `./client` changed (ports, manifest, money, psp-vendors, testkit, reference are identical).
+
+### Changed (`./client`)
+- `method` is sent as the plain family string. `MethodInput` still accepts the 1.0.0 `{ family }` object and the client converts it.
+- `orgId` is required: `getIntent(id, orgId)`, `getRefund(id, orgId)`, and in the bodies of confirm `{orgId, method, channel?, country?}`, capture `{orgId, amountMinor?}`, cancel `{orgId}` (new `CancelRequest`) and refunds `{orgId, amountMinor?, reason}`.
+- `listMethods({orgId, country, currency, amountMinor, merchantId?})` returns `{methods: [{method, brandingRequired: string[]}]}`.
+- `PaymentIntentView`: `capturedMinor`, `merchantRef` and `updatedAt` are optional; `method` is the family string; `attempts` is added. `RefundView` is `{id, paymentId, amountMinor, status, ...}`.
+- `PAY_API_ERROR_CODES` lists the served codes; new `PAY_API_ERROR_CODES_BY_STATUS` and `IDEMPOTENCY_KEY_PATTERN` (8-120 chars of `[A-Za-z0-9_.:-]`, checked before sending).
+- `listSavedMethods`, `deleteSavedMethod` and `createPaymentLink` take `orgId` and are marked planned (the server answers 404 until WS2 serves them).
+
 ## 1.0.0 (3 Dec 2026, Kiorly Pay WS1)
 
 The Provider Adapter SDK release: pay-contract becomes the single shared contract of Kiorly Pay (mandate sections 7, 8, 9, 11, 21, 24, 31, 36).

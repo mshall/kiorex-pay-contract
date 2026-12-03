@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPayClient, fulfilmentDecision, KIORLY_PAY_API_BASE_PATH, nextPollDelayMs, onReturnFromProvider, PayApiError, planUiStep, type ControlPlaneSigner } from '../src/client';
+import { createPayClient, PAY_API_ERROR_CODES, PAY_API_ERROR_CODES_BY_STATUS, fulfilmentDecision, KIORLY_PAY_API_BASE_PATH, nextPollDelayMs, onReturnFromProvider, PayApiError, planUiStep, type ControlPlaneSigner } from '../src/client';
 
 const signerCalls: Parameters<ControlPlaneSigner>[0][] = [];
 const signer: ControlPlaneSigner = (i) => { signerCalls.push(i); return { headers: { 'X-Kiorex-Product-Key': i.productKey, 'X-Kiorly-Timestamp': '1', 'X-Kiorly-Nonce': 'n', 'X-Kiorly-Signature': `sig:${i.method}:${i.path}:${i.body ?? ''}` } }; };
@@ -9,15 +9,20 @@ describe('product client SDK', () => {
     const seen: { url: string; headers: Record<string, string>; body?: string; method: string }[] = [];
     const c = createPayClient({ baseUrl: 'https://api.kiorex.test/', productKey: 'kiorly-clinic', productSecret: 'test_only_product_secret', signer, newKey: () => 'gen-key', fetch: async (url, init) => { seen.push({ url, ...init }); return { status: 200, text: async () => JSON.stringify({ id: 'pi_1', status: 'REQUIRES_METHOD' }) }; } });
     await c.createIntent({ merchantRef: { product: 'clinic', orgId: 'org1' }, subject: { type: 'appointment', id: 'a1' }, amount: { amountMinor: 15000, currency: 'EGP' }, returnUrl: 'https://clinic.test/return' }, { idempotencyKey: 'appt-a1-deposit' });
-    await c.listMethods({ country: 'EG', currency: 'EGP', amountMinor: 15000, product: 'clinic', orgId: 'org1', channel: 'web' });
+    await c.listMethods({ orgId: 'org1', country: 'EG', currency: 'EGP', amountMinor: 15000 });
+    await c.confirmIntent('pi_1', { orgId: 'org1', method: { family: 'wallet' } }, { idempotencyKey: 'appt-a1-confirm' });
+    await c.getIntent('pi_1', 'org1');
     expect(seen[0]!.url).toBe(`https://api.kiorex.test${KIORLY_PAY_API_BASE_PATH}/payment-intents`);
     expect(seen[0]!.headers['Idempotency-Key']).toBe('appt-a1-deposit'); expect(seen[1]!.headers['Idempotency-Key']).toBeUndefined();
     expect(signerCalls[0]).toMatchObject({ method: 'POST', path: '/api/v1/kiorly-pay/v1/payment-intents', productKey: 'kiorly-clinic' }); expect(signerCalls[0]!.body).toBe(seen[0]!.body);
-    expect(signerCalls[1]!.path).toBe('/api/v1/kiorly-pay/v1/methods'); expect(seen[1]!.url).toContain('?country=EG&currency=EGP');
+    expect(signerCalls[1]!.path).toBe('/api/v1/kiorly-pay/v1/methods'); expect(seen[1]!.url).toContain('?orgId=org1&country=EG&currency=EGP');
+    expect(JSON.parse(seen[2]!.body!)).toEqual({ orgId: 'org1', method: 'wallet' }); // 1.0 object form sent as the plain family string
+    expect(seen[3]!.url).toBe(`https://api.kiorex.test${KIORLY_PAY_API_BASE_PATH}/payment-intents/pi_1?orgId=org1`); expect(signerCalls[3]!.path).toBe('/api/v1/kiorly-pay/v1/payment-intents/pi_1');
   });
   it('turns the error envelope into PayApiError and refuses provider secrets in its config', async () => {
     const c = createPayClient({ baseUrl: 'https://api.kiorex.test', productKey: 'k', productSecret: 's', signer, fetch: async () => ({ status: 409, text: async () => JSON.stringify({ code: 'IDEMPOTENCY_KEY_REUSED', message: 'different body' }) }) });
-    await expect(c.cancelIntent('pi_1', { idempotencyKey: 'x' })).rejects.toBeInstanceOf(PayApiError);
+    await expect(c.cancelIntent('pi_1', { orgId: 'o' }, { idempotencyKey: 'cancel-pi_1' })).rejects.toBeInstanceOf(PayApiError);
+    await expect(c.cancelIntent('pi_1', { orgId: 'o' }, { idempotencyKey: 'bad key!' })).rejects.toThrow(/Idempotency-Key/);
     expect(() => createPayClient({ baseUrl: 'x', productKey: 'k', productSecret: 'sk_live_abcdefgh', signer })).toThrow(/provider secret/);
   });
   it('plans UI steps for every standard action and never treats a redirect as payment', () => {
@@ -36,5 +41,8 @@ describe('product client SDK', () => {
     expect(fulfilmentDecision({ status: 'UNKNOWN', captureMode: 'AUTO' })).toBe('WAIT'); expect(fulfilmentDecision({ status: 'PROCESSING', captureMode: 'AUTO' })).toBe('WAIT');
     expect(fulfilmentDecision({ status: 'FAILED', captureMode: 'AUTO' })).toBe('DO_NOT_FULFIL');
     expect(nextPollDelayMs(0)).toBe(2000); expect(nextPollDelayMs(20)).toBe(30000);
+  });
+  it('error codes mirror the served API', () => {
+    expect(PAY_API_ERROR_CODES_BY_STATUS[422]).toContain('NO_ELIGIBLE_PROVIDER'); expect(PAY_API_ERROR_CODES).toContain('REFUND_EXCEEDS_CAPTURE'); expect(PAY_API_ERROR_CODES).toContain('FEATURE_DISABLED');
   });
 });

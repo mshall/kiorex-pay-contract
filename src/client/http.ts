@@ -4,8 +4,7 @@
  * headers (X-Kiorex-Product-Key, X-Kiorly-Timestamp, X-Kiorly-Nonce, X-Kiorly-Signature) and nonce rules stay defined in exactly one place.
  * Every POST carries an Idempotency-Key (required by the API; the same key with a different body is refused 409 IDEMPOTENCY_KEY_REUSED).
  */
-import type { MethodFamily } from '../methods';
-import { KIORLY_PAY_API_BASE_PATH, type AvailableMethodsQuery, type AvailableMethodsResponse, type CaptureRequest, type ConfirmPaymentIntentRequest, type CreatePaymentIntentRequest, type CreatePaymentLinkRequest, type CreateRefundRequest, type PayApiErrorBody, type PaymentIntentView, type PaymentLinkView, type RefundView, type SavedMethodView } from './types';
+import { IDEMPOTENCY_KEY_PATTERN, KIORLY_PAY_API_BASE_PATH, type AvailableMethodsQuery, type AvailableMethodsResponse, type CancelRequest, type CaptureRequest, type ConfirmPaymentIntentRequest, type CreatePaymentIntentRequest, type CreatePaymentLinkRequest, type CreateRefundRequest, type MethodInput, type PayApiErrorBody, type PaymentIntentView, type PaymentLinkView, type RefundView, type SavedMethodView } from './types';
 
 /** Shape of `signControlPlaneRequest` from @kiorex/contracts (only what the client needs). */
 export type ControlPlaneSigner = (input: { productKey: string; productSecret: string; method: string; path: string; body?: string; timestamp?: string | number; nonce?: string }) => { headers: Record<string, string> };
@@ -37,7 +36,9 @@ export function createPayClient(o: PayClientOptions) {
   async function call<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown, c: CallOptions = {}): Promise<T> {
     const fullPath = `${base}${path}`; const raw = body === undefined ? '' : JSON.stringify(body);
     const signed = o.signer({ productKey: o.productKey, productSecret: o.productSecret, method, path: fullPath.split('?')[0]!, body: raw });
-    const headers: Record<string, string> = { accept: 'application/json', ...signed.headers, ...(raw ? { 'content-type': 'application/json' } : {}), ...(c.correlationId ? { 'x-correlation-id': c.correlationId } : {}), ...(method !== 'GET' ? { 'Idempotency-Key': c.idempotencyKey ?? newKey() } : {}) };
+    const key = method !== 'GET' ? c.idempotencyKey ?? newKey() : undefined;
+    if (key !== undefined && !IDEMPOTENCY_KEY_PATTERN.test(key)) throw new Error('Idempotency-Key must be 8-120 characters of [A-Za-z0-9_.:-]');
+    const headers: Record<string, string> = { accept: 'application/json', ...signed.headers, ...(raw ? { 'content-type': 'application/json' } : {}), ...(c.correlationId ? { 'x-correlation-id': c.correlationId } : {}), ...(key !== undefined ? { 'Idempotency-Key': key } : {}) };
     const ac = new AbortController(); const t = setTimeout(() => ac.abort(), o.timeoutMs ?? 15000);
     try {
       const res = await f(`${o.baseUrl.replace(/\/+$/, '')}${fullPath}`, { method, headers, ...(raw ? { body: raw } : {}), signal: ac.signal });
@@ -47,18 +48,23 @@ export function createPayClient(o: PayClientOptions) {
     } finally { clearTimeout(t); }
   }
   const q = (x: Record<string, string | number | undefined>) => Object.entries(x).filter(([, v]) => v !== undefined).map(([k, v]) => `${enc(k)}=${enc(String(v))}`).join('&');
+  const fam = (m: MethodInput) => (typeof m === 'string' ? m : m.family);
+  const withMethod = <T extends { method?: MethodInput }>(x: T) => (x.method === undefined ? x : { ...x, method: fam(x.method) });
   return {
     listMethods: (x: AvailableMethodsQuery) => call<AvailableMethodsResponse>('GET', `/methods?${q({ ...x })}`),
-    createIntent: (x: CreatePaymentIntentRequest, c?: CallOptions) => call<PaymentIntentView>('POST', '/payment-intents', x, c),
-    getIntent: (id: string) => call<PaymentIntentView>('GET', `/payment-intents/${enc(id)}`),
-    confirmIntent: (id: string, x: ConfirmPaymentIntentRequest, c?: CallOptions) => call<PaymentIntentView>('POST', `/payment-intents/${enc(id)}/confirm`, x, c),
-    captureIntent: (id: string, x: CaptureRequest = {}, c?: CallOptions) => call<PaymentIntentView>('POST', `/payment-intents/${enc(id)}/capture`, x, c),
-    cancelIntent: (id: string, c?: CallOptions) => call<PaymentIntentView>('POST', `/payment-intents/${enc(id)}/cancel`, {}, c),
+    createIntent: (x: CreatePaymentIntentRequest, c?: CallOptions) => call<PaymentIntentView>('POST', '/payment-intents', withMethod(x), c),
+    getIntent: (id: string, orgId: string) => call<PaymentIntentView>('GET', `/payment-intents/${enc(id)}?${q({ orgId })}`),
+    confirmIntent: (id: string, x: ConfirmPaymentIntentRequest, c?: CallOptions) => call<PaymentIntentView>('POST', `/payment-intents/${enc(id)}/confirm`, withMethod(x), c),
+    captureIntent: (id: string, x: CaptureRequest, c?: CallOptions) => call<PaymentIntentView>('POST', `/payment-intents/${enc(id)}/capture`, x, c),
+    cancelIntent: (id: string, x: CancelRequest, c?: CallOptions) => call<PaymentIntentView>('POST', `/payment-intents/${enc(id)}/cancel`, x, c),
     createRefund: (intentId: string, x: CreateRefundRequest, c?: CallOptions) => call<RefundView>('POST', `/payment-intents/${enc(intentId)}/refunds`, x, c),
-    getRefund: (id: string) => call<RefundView>('GET', `/refunds/${enc(id)}`),
-    listSavedMethods: (customerRef: string, family?: MethodFamily) => call<{ items: SavedMethodView[] }>('GET', `/saved-methods?${q({ customerRef, family })}`),
-    deleteSavedMethod: (id: string, c?: CallOptions) => call<SavedMethodView>('DELETE', `/saved-methods/${enc(id)}`, undefined, c),
-    createPaymentLink: (x: CreatePaymentLinkRequest, c?: CallOptions) => call<PaymentLinkView>('POST', '/payment-links', x, c),
+    getRefund: (id: string, orgId: string) => call<RefundView>('GET', `/refunds/${enc(id)}?${q({ orgId })}`),
+    /** Planned: not served yet (404). */
+    listSavedMethods: (orgId: string, customerRef: string) => call<{ items: SavedMethodView[] }>('GET', `/saved-methods?${q({ orgId, customerRef })}`),
+    /** Planned: not served yet (404). */
+    deleteSavedMethod: (id: string, orgId: string, c?: CallOptions) => call<SavedMethodView>('DELETE', `/saved-methods/${enc(id)}?${q({ orgId })}`, undefined, c),
+    /** Planned: not served yet (404). */
+    createPaymentLink: (x: CreatePaymentLinkRequest, c?: CallOptions) => call<PaymentLinkView>('POST', '/payment-links', withMethod(x), c),
   };
 }
 export type PayClient = ReturnType<typeof createPayClient>;

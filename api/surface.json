@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "entries": {
     "index": [
       "AcceptancePort",
@@ -361,6 +361,7 @@
       "CheckoutAction",
       "CheckoutActionType",
       "FailureClass",
+      "IDEMPOTENCY_KEY_PATTERN",
       "Instructions",
       "KIORLY_PAY_API_BASE_PATH",
       "KIORLY_PAY_API_VERSION",
@@ -371,10 +372,12 @@
       "Money",
       "PAYMENT_INTENT_STATES",
       "PAY_API_ERROR_CODES",
+      "PAY_API_ERROR_CODES_BY_STATUS",
       "PayApiError",
       "PaymentIntentStatus",
       "REFUND_STATES",
       "RefundStatus",
+      "SERVED_METHOD_FAMILIES",
       "createPayClient",
       "currencyExponent",
       "familyOf",
