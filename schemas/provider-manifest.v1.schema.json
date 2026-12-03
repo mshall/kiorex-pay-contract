@@ -1,0 +1,494 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kiorex.com/schemas/kiorly-pay/provider-manifest.v1.json",
+  "title": "Kiorly Pay provider capability manifest v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "providerId",
+    "displayName",
+    "adapterVersion",
+    "contractRange",
+    "supportedApiVersions",
+    "countries",
+    "currencies",
+    "methods",
+    "capabilities",
+    "unsupported",
+    "merchantModels",
+    "businessModels",
+    "requiredCredentials",
+    "requiredConfiguration",
+    "webhooks",
+    "idempotency",
+    "retryRestrictions",
+    "settlement",
+    "tokenPortability",
+    "sandbox",
+    "prerequisites",
+    "docs"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "providerId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{1,39}$"
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1
+    },
+    "adapterVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?$"
+    },
+    "contractRange": {
+      "type": "string",
+      "pattern": "^\\^\\d+(\\.\\d+){0,2}$"
+    },
+    "supportedApiVersions": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "countries": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z]{2}$"
+      }
+    },
+    "currencies": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z]{3}$"
+      }
+    },
+    "methods": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "evidence"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "acceptance",
+              "hosted_checkout",
+              "embedded_checkout",
+              "authorization",
+              "capture",
+              "void",
+              "status_inquiry",
+              "refund",
+              "webhook",
+              "saved_method",
+              "token_charge",
+              "recurring",
+              "payment_link",
+              "wallet",
+              "cash_reference",
+              "bank_transfer",
+              "payout",
+              "merchant_onboarding",
+              "marketplace_split",
+              "settlement_report",
+              "reconciliation_report",
+              "dispute",
+              "terminal",
+              "qr",
+              "bnpl",
+              "health"
+            ]
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "countries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "currencies": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "evidence": {
+            "enum": [
+              "VERIFIED_IMPLEMENTED",
+              "PARTIALLY_IMPLEMENTED",
+              "FIXTURE_TESTED",
+              "SIMULATED",
+              "SANDBOX_VERIFIED",
+              "PRODUCTION_VERIFIED",
+              "BLOCKED_EXTERNAL",
+              "NOT_IMPLEMENTED",
+              "UNSUPPORTED"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "unsupported": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "acceptance",
+              "hosted_checkout",
+              "embedded_checkout",
+              "authorization",
+              "capture",
+              "void",
+              "status_inquiry",
+              "refund",
+              "webhook",
+              "saved_method",
+              "token_charge",
+              "recurring",
+              "payment_link",
+              "wallet",
+              "cash_reference",
+              "bank_transfer",
+              "payout",
+              "merchant_onboarding",
+              "marketplace_split",
+              "settlement_report",
+              "reconciliation_report",
+              "dispute",
+              "terminal",
+              "qr",
+              "bnpl",
+              "health"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 5
+          }
+        }
+      }
+    },
+    "merchantModels": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "MERCHANT_OWNED_ACCOUNT",
+          "PLATFORM_SUB_MERCHANT",
+          "PLATFORM_ACCOUNT",
+          "MARKETPLACE_SPLIT"
+        ]
+      }
+    },
+    "businessModels": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "STANDALONE",
+          "MARKETPLACE",
+          "SAAS_BILLING"
+        ]
+      }
+    },
+    "requiredCredentials": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "description"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "kind": {
+            "enum": [
+              "api_key",
+              "secret_key",
+              "hmac_secret",
+              "webhook_secret",
+              "certificate",
+              "private_key",
+              "public_key",
+              "password"
+            ]
+          },
+          "description": {
+            "type": "string"
+          },
+          "publicSafe": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "requiredConfiguration": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "required",
+          "description"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "type": {
+            "enum": [
+              "string",
+              "number",
+              "boolean",
+              "string[]",
+              "number[]",
+              "url"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "webhooks": {
+      "type": "object",
+      "required": [
+        "signatureScheme",
+        "events",
+        "replayProtection"
+      ],
+      "properties": {
+        "signatureScheme": {
+          "type": "string"
+        },
+        "replayProtection": {
+          "enum": [
+            "TIMESTAMP",
+            "EVENT_ID",
+            "NONE"
+          ]
+        },
+        "notes": {
+          "type": "string"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "providerEvent",
+              "mapsTo"
+            ],
+            "properties": {
+              "providerEvent": {
+                "type": "string"
+              },
+              "mapsTo": {
+                "type": "array",
+                "items": {
+                  "enum": [
+                    "payment.captured",
+                    "payment.failed",
+                    "refund.settled",
+                    "payment.authorized",
+                    "payment.voided",
+                    "refund.failed",
+                    "dispute.opened",
+                    "dispute.won",
+                    "dispute.lost",
+                    "payment.canceled",
+                    "payment_method.saved"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "idempotency": {
+      "type": "object",
+      "properties": {
+        "windowHours": {
+          "type": "number"
+        }
+      },
+      "additionalProperties": {
+        "enum": [
+          "NATIVE_KEY",
+          "NATURAL_KEY",
+          "NONE"
+        ]
+      }
+    },
+    "retryRestrictions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "operation",
+          "rule"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string"
+          },
+          "rule": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "settlement": {
+      "type": "object",
+      "required": [
+        "model",
+        "currencies",
+        "reportFormats"
+      ],
+      "properties": {
+        "model": {
+          "enum": [
+            "PROVIDER_SETTLES_MERCHANT",
+            "PROVIDER_SETTLES_PLATFORM",
+            "BANK_RAIL",
+            "NONE"
+          ]
+        },
+        "currencies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "typicalDelayDays": {
+          "type": "number"
+        },
+        "reportFormats": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "tokenPortability": {
+      "enum": [
+        "NONE",
+        "NETWORK_TOKEN",
+        "PROVIDER_EXPORT",
+        "NOT_APPLICABLE"
+      ]
+    },
+    "sandbox": {
+      "type": "object",
+      "required": [
+        "available",
+        "limits"
+      ],
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "limits": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "docsUrl": {
+          "type": "string"
+        }
+      }
+    },
+    "prerequisites": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "REGULATORY",
+              "COMMERCIAL",
+              "TECHNICAL",
+              "COMPANY_REGISTRATION"
+            ]
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "docs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "url",
+          "title"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "retrievedOn": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

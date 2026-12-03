@@ -21,8 +21,9 @@ export const PAY_CONTEXTS: readonly PayContext[] = ['DEPOSIT', 'CLINIC_INVOICE',
 export type PayEventType =
   | 'payment.captured' | 'payment.failed' | 'refund.settled'
   | 'payment.authorized' | 'payment.voided' | 'refund.failed'
-  | 'dispute.opened' | 'dispute.won' | 'dispute.lost';
-export const PAY_EVENT_TYPES: readonly PayEventType[] = ['payment.captured', 'payment.failed', 'refund.settled', 'payment.authorized', 'payment.voided', 'refund.failed', 'dispute.opened', 'dispute.won', 'dispute.lost'];
+  | 'dispute.opened' | 'dispute.won' | 'dispute.lost'
+  | 'payment.canceled' | 'payment_method.saved';
+export const PAY_EVENT_TYPES: readonly PayEventType[] = ['payment.captured', 'payment.failed', 'refund.settled', 'payment.authorized', 'payment.voided', 'refund.failed', 'dispute.opened', 'dispute.won', 'dispute.lost', 'payment.canceled', 'payment_method.saved'];
 
 export interface PayCardFacts {
   /** HMAC-hashed card fingerprint (never the raw vendor value, never a PAN). */
@@ -54,6 +55,11 @@ export interface PayEvent {
   reference?: string;
   payerMasked?: string;
   rail?: PayRail;
+  /** 1.0: payment_method.saved carries the provider token reference (never a PAN). */
+  token?: { providerToken: string; brand?: string; last4?: string; expiryMonth?: number; expiryYear?: number; networkTransactionId?: string; customerRef?: string };
+  /** 1.0: the payer cancelled (payment.canceled) or the provider's own failure code (payment.failed), normalised. */
+  failureClass?: import('./failure').FailureClass;
+  providerCode?: string;
 }
 
 export type PayPaymentState = 'PENDING' | 'AUTHORIZED' | 'CAPTURED' | 'FAILED' | 'VOIDED' | 'REFUNDED' | 'PARTIALLY_REFUNDED' | 'UNKNOWN';

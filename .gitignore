@@ -3,3 +3,5 @@ dist/
 dist-pack/
 *.tgz
 .DS_Store
+test/.scaffold-*
+test/.compat-*

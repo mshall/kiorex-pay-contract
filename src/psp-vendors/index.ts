@@ -1,8 +1,12 @@
 /**
- * PSP vendor wire formats owned by Kiorly Pay (ADR-096 G-01): Paymob Accept (intention API, processed-callback HMAC, refund)
- * and FawryPay (hosted checkout, callback v2 signature, refund, status). Pure functions over node:crypto: no network and no
- * secrets. Moved verbatim from kiorly-lab and kiorly-pharmacy `providers/vendors/{paymob,fawry}.ts`, which were byte-identical.
- * Products keep their own HTTP calls, config and webhook routing; only the vendor format and signature logic is shared.
+ * PSP vendor wire formats: the ONLY home of Paymob, Fawry and Stripe request bodies, response parsers and signature schemes (ADR-096 G-01,
+ * Kiorly Pay mandate section 7). Pure functions over node:crypto: no network, no secrets. kiorex-platform, the Clinic, Pharmacy and Lab re-export
+ * from here; a vendor change is made once. Products never call providers: the orchestration core (WS2) executes, products use the product API.
+ * 1.0.0 adopted kiorex-platform's newer versions (capture/void/inquiry, auth events, card facts, exact Fawry amounts) and added Stripe.
  */
-export * from "./paymob";
-export * from "./fawry";
+export * from './psp-event';
+export * from './card-fingerprint';
+export * from './paymob';
+export * from './fawry';
+export * from './stripe';
+export * from './manifests';

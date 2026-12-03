@@ -1,0 +1,57 @@
+/**
+ * {{NAME}} adapter: implements the capability ports declared in manifest.ts with the SDK transport (injected fetch, timeouts, safe retries,
+ * failure classes, redaction). Runs inside the Kiorly Pay orchestration core only; products never import it.
+ */
+import { createHttpTransport, bearerAuth, headerValue, type HttpFetch } from '@kiorex/pay-contract/sdk';
+import type { ProviderAdapter } from '@kiorex/pay-contract';
+import { {{CONST}}_MANIFEST } from './manifest';
+import { {{CAMEL}}CheckoutBody, parse{{PASCAL}}Checkout, parse{{PASCAL}}Event, parse{{PASCAL}}Status, verify{{PASCAL}}Signature, {{CONST}}_SIGNATURE_HEADER } from './wire';
+
+export function create{{PASCAL}}Adapter(deps: { fetch: HttpFetch; timeoutMs?: number }): ProviderAdapter {
+  const transport = (ctx: { credentials: Readonly<Record<string, string>>; config: Readonly<Record<string, unknown>> }) => createHttpTransport({
+    providerId: '{{ID}}', baseUrl: String(ctx.config.{{CONST}}_API_URL ?? ''), fetch: deps.fetch, timeoutMs: deps.timeoutMs ?? 15000,
+    auth: bearerAuth(ctx.credentials.{{CONST}}_SECRET_KEY ?? ''), retry: { maxAttempts: 2, baseDelayMs: 250 }, knownSecrets: Object.values(ctx.credentials),
+  });
+  return {
+    manifest: {{CONST}}_MANIFEST,
+    ports: {
+      hosted_checkout: {
+        async createHostedCheckout(ctx, r) {
+          const res = await transport(ctx).request({ operation: 'createHostedCheckout', method: 'POST', path: '/TODO/checkout', json: {{CAMEL}}CheckoutBody(r), idempotencyKey: ctx.idempotencyKey, correlationId: ctx.correlationId });
+          const s = parse{{PASCAL}}Checkout(res.json());
+          return { providerRef: s.providerRef, action: { type: 'redirect', url: s.url } };
+        },
+      },
+      webhook: {
+        verifyWebhook(ctx, i) {
+          const header = headerValue(i.headers, {{CONST}}_SIGNATURE_HEADER);
+          if (!header) return { verified: false, reason: 'MISSING_SIGNATURE' };
+          const now = Math.floor((ctx.now?.() ?? i.receivedAt ?? new Date()).getTime() / 1000);
+          if (!verify{{PASCAL}}Signature(ctx.credentials.{{CONST}}_WEBHOOK_SECRET ?? '', i.rawBody, header, now)) return { verified: false, reason: 'BAD_SIGNATURE' };
+          const e = parse{{PASCAL}}Event(i.rawBody);
+          return { verified: true, events: e ? [e] : [] };
+        },
+      },
+      status_inquiry: {
+        async inquire(ctx, r) {
+          const res = await transport(ctx).request({ operation: 'inquire', method: 'GET', path: `/TODO/payments/${encodeURIComponent(r.providerRef ?? r.paymentId)}`, idempotent: true, correlationId: ctx.correlationId });
+          return { state: parse{{PASCAL}}Status(res.json()), ...(r.providerRef ? { providerRef: r.providerRef } : {}) };
+        },
+      },
+      refund: {
+        async refund(ctx, r) {
+          const res = await transport(ctx).request({ operation: 'refund', method: 'POST', path: '/TODO/refunds', json: { payment: r.providerRef, amount: r.amount.amountMinor, currency: r.amount.currency }, idempotencyKey: ctx.idempotencyKey, correlationId: ctx.correlationId });
+          const j = res.json<{ id?: string }>();
+          return { outcome: 'SUCCEEDED', ...(j.id ? { providerRef: j.id } : {}) };
+        },
+      },
+      health: {
+        async health(ctx) {
+          const started = Date.now();
+          try { await transport(ctx).request({ operation: 'health', method: 'GET', path: '/TODO/health', idempotent: true }); return { status: 'UP', latencyMs: Date.now() - started, checkedAt: new Date().toISOString() }; }
+          catch { return { status: 'DOWN', checkedAt: new Date().toISOString() }; }
+        },
+      },
+    },
+  };
+}

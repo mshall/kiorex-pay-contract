@@ -1,0 +1,35 @@
+/**
+ * {{NAME}} wire format: request bodies, response parsers and signature checks as PURE functions (no network, no secrets held).
+ * Build every function from the official documentation and cover it with documentation-derived fixtures. When this adapter is accepted, move
+ * this file into @kiorex/pay-contract/src/psp-vendors so it is the single home of the vendor wire format.
+ */
+import { createHmac } from 'node:crypto';
+import { constantTimeEqual, timestampWithin } from '@kiorex/pay-contract/sdk';
+import type { Money, PayEvent, PayPaymentState } from '@kiorex/pay-contract';
+
+export const {{CONST}}_SIGNATURE_HEADER = 'x-{{ID}}-signature';
+
+export function {{CAMEL}}CheckoutBody(i: { paymentId: string; amount: Money; returnUrl: string; notificationUrl: string }) {
+  // TODO: map to the provider's documented request. Amounts stay integer minor units unless the provider documents major units (then use toMajorString).
+  return { reference: i.paymentId, amount: i.amount.amountMinor, currency: i.amount.currency, return_url: i.returnUrl, notify_url: i.notificationUrl };
+}
+export function parse{{PASCAL}}Checkout(json: any): { providerRef: string; url: string } {
+  if (typeof json?.id !== 'string' || typeof json?.url !== 'string') throw new Error('{{ID}}: no id / url in checkout response');
+  return { providerRef: json.id, url: json.url };
+}
+/** TODO: replace with the documented scheme. Example: t=<unix>,v1=<hex HMAC-SHA256(secret, "<t>.<body>")>. */
+export function verify{{PASCAL}}Signature(secret: string, rawBody: string, header: string | undefined, nowSeconds: number): boolean {
+  const m = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(header ?? ''); if (!m || !secret) return false;
+  if (!timestampWithin(Number(m[1]), 300, nowSeconds)) return false;
+  return constantTimeEqual(createHmac('sha256', secret).update(`${m[1]}.${rawBody}`).digest('hex'), m[2]!);
+}
+export function parse{{PASCAL}}Event(rawBody: string): PayEvent | null {
+  let e: any; try { e = JSON.parse(rawBody); } catch { return null; }
+  // TODO: map the provider's documented events; unknown events return null (acknowledged, ignored).
+  if (e?.type === 'payment.succeeded' && Number.isSafeInteger(e.amount)) return { eventId: `{{ID}}_${e.id}`, type: 'payment.captured', pspRef: String(e.payment_id), amountMinor: e.amount, currency: String(e.currency), occurredAt: new Date(Number(e.created) * 1000).toISOString() };
+  return null;
+}
+export function parse{{PASCAL}}Status(json: any): PayPaymentState {
+  // TODO: map every documented status; anything not understood is UNKNOWN (never FAILED).
+  return json?.status === 'succeeded' ? 'CAPTURED' : json?.status === 'failed' ? 'FAILED' : json?.status === 'pending' ? 'PENDING' : 'UNKNOWN';
+}

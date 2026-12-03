@@ -1,0 +1,41 @@
+# Changelog
+
+Semver. Breaking = major (removed or renamed export, changed meaning of a field, narrower accepted input). Additive = minor. Fix = patch.
+`npm run api:check` enforces it against `api/surface.json`. Release recipe: `docs/VERSIONING.md`.
+
+## 1.0.0 (3 Dec 2026, Kiorly Pay WS1)
+
+The Provider Adapter SDK release: pay-contract becomes the single shared contract of Kiorly Pay (mandate sections 7, 8, 9, 11, 21, 24, 31, 36).
+
+### Added
+- Capability ports (`ports.ts`): one small interface per capability (acceptance, hosted and embedded checkout, authorisation, capture, void, status inquiry, refund, webhook, saved method, token charge with CIT/MIT, recurring mandates, payment links, wallets, cash reference, bank transfer, payout, merchant onboarding, marketplace split, settlement and reconciliation reports, disputes, terminal, QR, BNPL, health). `ProviderAdapter = { manifest, ports }`.
+- Provider capability manifest (`manifest.ts`): type, validator (every capability supported or declared unsupported with a reason, ISO codes, no credential values, evidence labels, SANDBOX_VERIFIED needs a dated run, official docs link required), adapter conformance check, JSON Schema at `schemas/provider-manifest.v1.schema.json`.
+- Capability eligibility model (`capabilities.ts`): implemented, documented, country-available, merchant-enabled, contract-approved, sandbox-verified, production-approved, operational; required layers per mode (SIMULATED, SANDBOX, LIVE).
+- Canonical domain (`domain.ts`): PaymentIntent, PaymentAttemptRecord (provider, provider account, adapter version, merchant account, config version, routing decision), RefundRecord, DisputeRecord, PayoutRecord, SettlementLine, ReconciliationLine, RoutingDecision; explicit state machines for intent, attempt, refund, payout and dispute.
+- Failure classes (`failure.ts`): DEFINITIVE, RETRYABLE, UNKNOWN, PENDING, CUSTOMER_CANCEL, AUTH_REQUIRED, PROVIDER_UNAVAILABLE, BUSINESS_REJECTION with a policy table (may have charged, retry same provider, failover allowed, inquiry required); `classifyFailure`, `PayProviderError`.
+- ISO 4217 money (`iso4217.ts`, `money.ts`): exponents for zero-, two-, three- and four-decimal currencies, unknown codes refused, `parseMajor`/`formatMajor`, BigInt percentages with explicit rounding, largest-remainder allocation, fee schedules (min, cap, tax), fee allocation across lines.
+- Saved methods (`recurring.ts`): token references (never PAN or CVV), consent, mandates, `canChargeToken` (portability, expiry, MIT consent, mandate limits), `reEnrolmentPlan`.
+- Payment method catalogue and the standard checkout actions (`methods.ts`) with `validateCheckoutAction`.
+- `./sdk`: HTTP transport (injected fetch, timeouts, safe retries only, idempotency and correlation headers, rate limiting, observability hook with redaction), auth helpers and secret references, signature verification with secret rotation, timestamp tolerance and replay guard, token-bucket rate limiter, redaction (PAN masking with Luhn, secret keys, CVV dropped), correlation and operation idempotency keys.
+- `./psp-vendors`: Stripe wire format; Paymob capture, void, inquiry, auth events and card facts; Fawry token charge, status parser and exact major-unit amounts; card fingerprint; `PspEvent`/`PspStatus`; vendor manifests (`PAYMOB_MANIFEST`, `FAWRY_MANIFEST`, `STRIPE_MANIFEST`, all FIXTURE_TESTED).
+- `./reference`: the synthetic reference provider `kxref` implementing every port (SIMULATED only; refuses SANDBOX and LIVE).
+- `./testkit`: provider contract test kit (33 checks; PASS, FAIL, UNSUPPORTED, NOT_EXERCISED), webhook simulator (kxref, Paymob, Fawry, Stripe; tamper, duplicate, out of order), deterministic fixtures, the reference contract driver.
+- `./client`: product payment API types, `createPayClient` (signed with the injected `signControlPlaneRequest` from @kiorex/contracts; base `/api/v1/kiorly-pay/v1`; Idempotency-Key on every POST), checkout action planning and the fulfilment decision.
+- `kiorly-pay-scaffold` (adapter generator) and `kiorly-pay-compat` (version drift check) binaries; `npm run api:check` (breaking-change detection).
+- `PayEvent`: `payment.canceled`, `payment_method.saved`, `token`, `failureClass`, `providerCode`.
+
+### Changed (breaking)
+- `./psp-vendors` now carries kiorex-platform's newer Paymob and Fawry implementations (the platform copy was the most complete). Behaviour changes for 0.2.0 users (Pharmacy, Lab):
+  - `parsePaymobCallback` no longer sets `paymentId` from `order.merchant_order_id`: that field is NOT covered by Paymob's HMAC, so trusting it lets a forged-but-signed callback credit another payment. Find the payment by the signed order id (`pspRef` / `orderRef`), stored when the intention was created. It also emits `payment.authorized`, `payment.voided` and `refund.failed`, and adds `orderRef`, `currency` and `card`.
+  - `parseFawryCallback` parses amounts exactly (a non-exact amount returns null instead of being rounded), takes the partial `refundAmount` when it is not above the signed `paymentAmount`, includes the refund amount in refund event ids, and adds `orderRef` and `currency`.
+  - `paymobTransactionIdFromInquiry` returns the ORIGINAL transaction id when the inquiry points at a refund or void (parent transaction).
+- `fawryRefundBody` and `fawryCheckoutUrl` build amounts with exact integer arithmetic (same output for valid inputs).
+
+### Unchanged
+All 0.2.0 exports remain with the same names (`api/surface.json`). The 0.x modules (bank IPN, wallet, matching, links, routing, fraud, rollups, labels) behave as before.
+
+## 0.2.0
+`./psp-vendors` (Paymob Accept and FawryPay wire formats), moved from the byte-identical Lab and Pharmacy copies (ADR-096 G-01).
+
+## 0.1.0
+Shared Kiorly Pay adapter contract (neutral types, bank IPN, wallet skeleton, matching, links and QR, routing, shadow fraud scorer, rollups, labels).

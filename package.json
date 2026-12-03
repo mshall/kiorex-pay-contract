@@ -1,7 +1,7 @@
 {
   "name": "@kiorex/pay-contract",
-  "version": "0.2.0",
-  "description": "Kiorly Pay shared payment adapter contract: neutral adapter/event types, bank IPN adapter, wallet skeleton, invoice matching, payment links and QR, provider routing, fraud scorer (shadow), rollups and exports. PSP vendor wire formats (Paymob, Fawry) under ./psp-vendors. Pure TypeScript, no network, no runtime dependencies. Consumed by kiorex-platform Pay and the Clinic billing.",
+  "version": "1.0.0",
+  "description": "Kiorly Pay contract and Provider Adapter SDK: capability ports, provider manifest schema, canonical payment domain and state machines, ISO 4217 money, failure classes, SDK utilities (transport, auth, signatures, retry classification, rate limits, redaction, correlation), the only home of vendor wire formats (Paymob, Fawry, Stripe), a provider contract test kit with webhook simulator and fixtures, a synthetic reference provider, the product client SDK and an adapter scaffold. No network on its own, no credentials, no runtime dependencies.",
   "license": "UNLICENSED",
   "private": false,
   "type": "module",
@@ -32,16 +32,69 @@
         "types": "./dist/psp-vendors.d.cts",
         "default": "./dist/psp-vendors.cjs"
       }
-    }
+    },
+    "./sdk": {
+      "import": {
+        "types": "./dist/sdk.d.ts",
+        "default": "./dist/sdk.js"
+      },
+      "require": {
+        "types": "./dist/sdk.d.cts",
+        "default": "./dist/sdk.cjs"
+      }
+    },
+    "./testkit": {
+      "import": {
+        "types": "./dist/testkit.d.ts",
+        "default": "./dist/testkit.js"
+      },
+      "require": {
+        "types": "./dist/testkit.d.cts",
+        "default": "./dist/testkit.cjs"
+      }
+    },
+    "./reference": {
+      "import": {
+        "types": "./dist/reference.d.ts",
+        "default": "./dist/reference.js"
+      },
+      "require": {
+        "types": "./dist/reference.d.cts",
+        "default": "./dist/reference.cjs"
+      }
+    },
+    "./client": {
+      "import": {
+        "types": "./dist/client.d.ts",
+        "default": "./dist/client.js"
+      },
+      "require": {
+        "types": "./dist/client.d.cts",
+        "default": "./dist/client.cjs"
+      }
+    },
+    "./schemas/*": "./schemas/*"
   },
   "files": [
     "dist",
-    "README.md"
+    "schemas",
+    "templates",
+    "scripts/scaffold-adapter.mjs",
+    "scripts/compat-check.mjs",
+    "compat",
+    "docs",
+    "README.md",
+    "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsup && node scripts/gen-schemas.mjs",
     "lint": "tsc --noEmit",
     "test": "vitest run",
+    "api:check": "node scripts/api-surface.mjs --check",
+    "api:update": "node scripts/api-surface.mjs --update",
+    "compat:workspace": "node scripts/compat-check.mjs --workspace ..",
+    "scaffold": "node scripts/scaffold-adapter.mjs",
+    "verify": "npm run lint && npm test && npm run build && npm run api:check",
     "pack:local": "npm run build && mkdir -p dist-pack && npm pack --pack-destination dist-pack"
   },
   "devDependencies": {
@@ -54,7 +107,31 @@
     "*": {
       "psp-vendors": [
         "./dist/psp-vendors.d.ts"
+      ],
+      "sdk": [
+        "./dist/sdk.d.ts"
+      ],
+      "testkit": [
+        "./dist/testkit.d.ts"
+      ],
+      "reference": [
+        "./dist/reference.d.ts"
+      ],
+      "client": [
+        "./dist/client.d.ts"
       ]
+    }
+  },
+  "bin": {
+    "kiorly-pay-scaffold": "./scripts/scaffold-adapter.mjs",
+    "kiorly-pay-compat": "./scripts/compat-check.mjs"
+  },
+  "kiorlyPay": {
+    "compat": {
+      "supportedMajors": [
+        1
+      ],
+      "minimum": "1.0.0"
     }
   }
 }

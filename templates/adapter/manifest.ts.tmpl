@@ -1,0 +1,43 @@
+/**
+ * {{NAME}} provider manifest. Declare ONLY what the official documentation supports and what this adapter implements.
+ * Every other capability goes in `unsupported` with a reason. Evidence starts at NOT_IMPLEMENTED / FIXTURE_TESTED; SANDBOX_VERIFIED only after a
+ * real sandbox run (dated note naming the run). No credential values here: only their names.
+ */
+import { fillUnsupported, MANIFEST_SCHEMA_VERSION, type ManifestCapability, type ProviderManifest } from '@kiorex/pay-contract';
+
+const capabilities: ManifestCapability[] = [
+  { id: 'hosted_checkout', evidence: 'FIXTURE_TESTED', notes: 'TODO: endpoint and docs section' },
+  { id: 'webhook', evidence: 'FIXTURE_TESTED', notes: 'TODO: signature scheme' },
+  { id: 'status_inquiry', evidence: 'FIXTURE_TESTED' },
+  { id: 'refund', evidence: 'FIXTURE_TESTED' },
+  { id: 'health', evidence: 'FIXTURE_TESTED' },
+];
+
+export const {{CONST}}_MANIFEST: ProviderManifest = {
+  schemaVersion: MANIFEST_SCHEMA_VERSION,
+  providerId: '{{ID}}',
+  displayName: '{{NAME}}',
+  adapterVersion: '0.1.0',
+  contractRange: '^1',
+  supportedApiVersions: ['TODO-api-version'],
+  countries: [{{COUNTRIES}}],
+  currencies: [{{CURRENCIES}}],
+  methods: ['card'],
+  capabilities,
+  unsupported: fillUnsupported(capabilities, {}, 'not implemented in this adapter yet (scaffold default)'),
+  merchantModels: ['MERCHANT_OWNED_ACCOUNT'],
+  businessModels: ['STANDALONE'],
+  requiredCredentials: [
+    { name: '{{CONST}}_SECRET_KEY', kind: 'secret_key', description: 'server API key (secret reference only)' },
+    { name: '{{CONST}}_WEBHOOK_SECRET', kind: 'webhook_secret', description: 'webhook signing secret (secret reference only)' },
+  ],
+  requiredConfiguration: [{ name: '{{CONST}}_API_URL', type: 'url', required: true, description: 'sandbox or production API base URL' }],
+  webhooks: { signatureScheme: '{{ID}}-hmac-sha256', replayProtection: 'TIMESTAMP', events: [{ providerEvent: 'TODO.payment.succeeded', mapsTo: ['payment.captured'] }] },
+  idempotency: { hosted_checkout: 'NATIVE_KEY', refund: 'NATIVE_KEY' },
+  retryRestrictions: [{ operation: 'refund', rule: 'retry only with the same idempotency key' }],
+  settlement: { model: 'PROVIDER_SETTLES_MERCHANT', currencies: [{{CURRENCIES}}], reportFormats: [] },
+  tokenPortability: 'NONE',
+  sandbox: { available: true, limits: ['TODO'] },
+  prerequisites: [{ kind: 'COMMERCIAL', text: 'TODO: merchant agreement' }],
+  docs: [{ url: 'https://TODO-official-docs.invalid', title: '{{NAME}} official API documentation' }],
+};
